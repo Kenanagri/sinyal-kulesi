@@ -307,12 +307,18 @@ export const AdRewardModal: React.FC<AdRewardModalProps> = ({ kind, onComplete, 
       <div className="w-full max-w-sm rounded-2xl border border-[#f5a623]/40 bg-[#172026] p-5 text-center shadow-2xl">
         <p className="text-xs font-medium text-[#94a3b8]">Ödüllü Reklam Önizlemesi</p>
         <h3 className="font-display mt-1 text-2xl font-bold text-[#f8fafc]">
-          {kind === 'revive' ? 'Acil Kurtarma Sinyali' : 'Yedek Pil Paketi'}
+          {kind === 'revive'
+            ? 'Acil Kurtarma Sinyali'
+            : kind === 'double_scrap'
+              ? 'Hurda İki Katına Çıksın'
+              : 'Yedek Pil Paketi'}
         </h3>
         <p className="mt-2 text-xs leading-relaxed text-[#cbd5e1]">
           {kind === 'revive'
             ? 'Süre dolunca ısı 35°C, batarya %60 olur ve tüm parazitler temizlenir.'
-            : 'Süre dolunca kuleye +40% batarya ve -20°C soğutma takviyesi gelir.'}
+            : kind === 'double_scrap'
+              ? 'Süre dolunca bu turda topladığın hurda miktarı iki katına çıkar.'
+              : 'Süre dolunca kuleye +40% batarya ve -20°C soğutma takviyesi gelir.'}
         </p>
 
         <div className="mx-auto mt-5 flex h-20 w-20 items-center justify-center rounded-full border-4 border-[#27343f] bg-[#11181e]">
@@ -444,7 +450,10 @@ interface GameOverModalProps {
   scrapEarned: number;
   reason: FailReason;
   reviveUsed: boolean;
+  doubleScrapUsed: boolean;
+  adBusy: boolean;
   onRevive: () => void;
+  onDoubleScrap: () => void;
   onRestart: () => void;
   onHome: () => void;
 }
@@ -456,7 +465,10 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   scrapEarned,
   reason,
   reviveUsed,
+  doubleScrapUsed,
+  adBusy,
   onRevive,
+  onDoubleScrap,
   onRestart,
   onHome,
 }) => {
@@ -505,25 +517,39 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
           {!reviveUsed && (
             <button
               type="button"
+              disabled={adBusy}
               onClick={onRevive}
-              className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl border border-[#34d399]/50 bg-[#123328] px-4 text-sm font-bold text-[#6ee7b7] transition hover:bg-[#174234] active:scale-[0.98]"
+              className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl border border-[#34d399]/50 bg-[#123328] px-4 text-sm font-bold text-[#6ee7b7] transition hover:bg-[#174234] active:scale-[0.98] disabled:opacity-50"
             >
               <BatteryCharging className="h-4 w-4" />
-              <span>Reklam İzle · Kurtar (+1 Can)</span>
+              <span>{adBusy ? 'Reklam Yükleniyor...' : 'Reklam İzle · Kurtar (+1 Can)'}</span>
+            </button>
+          )}
+          {!doubleScrapUsed && scrapEarned > 0 && (
+            <button
+              type="button"
+              disabled={adBusy}
+              onClick={onDoubleScrap}
+              className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-[#f5a623]/45 bg-[#292014] px-4 text-sm font-semibold text-[#ffd47a] transition hover:bg-[#362a19] active:scale-[0.98] disabled:opacity-50"
+            >
+              <Award className="h-4 w-4" />
+              <span>{adBusy ? 'Bekleyin...' : `Reklam İzle · Hurdayı 2x Yap (+${scrapEarned})`}</span>
             </button>
           )}
           <button
             type="button"
+            disabled={adBusy}
             onClick={onRestart}
-            className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#f5a623] px-4 text-sm font-bold text-[#12171b] hover:bg-[#ffb63d] active:scale-[0.98]"
+            className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#f5a623] px-4 text-sm font-bold text-[#12171b] hover:bg-[#ffb63d] active:scale-[0.98] disabled:opacity-50"
           >
             <RotateCcw className="h-4 w-4" />
             <span>Tekrar Dene</span>
           </button>
           <button
             type="button"
+            disabled={adBusy}
             onClick={onHome}
-            className="min-h-[44px] w-full rounded-xl text-sm font-medium text-[#94a3b8] hover:bg-white/5 hover:text-[#e2e8f0]"
+            className="min-h-[44px] w-full rounded-xl text-sm font-medium text-[#94a3b8] hover:bg-white/5 hover:text-[#e2e8f0] disabled:opacity-50"
           >
             Atölye ve Ana Menü
           </button>

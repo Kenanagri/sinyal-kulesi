@@ -83,7 +83,7 @@ export interface SaveData {
   workshop: WorkshopLevels;
 }
 
-export type AdRewardKind = 'revive' | 'battery_drop';
+export type AdRewardKind = 'revive' | 'battery_drop' | 'double_scrap';
 
 export interface TuningPuzzle {
   targetFreq: number; // 1.4 .. 4.4

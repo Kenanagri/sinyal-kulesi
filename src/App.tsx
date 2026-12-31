@@ -9,6 +9,13 @@ import {
   VolumeX,
   Zap,
 } from 'lucide-react';
+import {
+  initAdMob,
+  isNativeAdMob,
+  maybeShowInterstitial,
+  showNativeRewardedAd,
+  syncAdMobMute,
+} from './game/admob';
 import { soundEngine } from './game/audio';
 import {
   createTuningPuzzle,
@@ -78,6 +85,8 @@ export default function App() {
   const [floatingTexts, setFloatingTexts] = useState<FloatingText[]>([]);
   const [reviveUsed, setReviveUsed] = useState(false);
   const [supplyDropUsed, setSupplyDropUsed] = useState(false);
+  const [doubleScrapUsed, setDoubleScrapUsed] = useState(false);
+  const [adBusy, setAdBusy] = useState(false);
   const [adKind, setAdKind] = useState<AdRewardKind>('revive');
   const [failReason, setFailReason] = useState<FailReason>({
     code: 'heat',
@@ -174,15 +183,22 @@ export default function App() {
     setCoolCooldown(0);
     setReviveUsed(false);
     setSupplyDropUsed(false);
+    setDoubleScrapUsed(false);
     setFloatingTexts([]);
     setClimbKey((k) => k + 1);
     setPhase('PLAYING');
+  }, []);
+
+  // Initialize Google AdMob SDK once on native Android
+  useEffect(() => {
+    void initAdMob(saveRef.current.muted);
   }, []);
 
   const handleToggleMute = useCallback(() => {
     updateSave((prev) => {
       const muted = !prev.muted;
       soundEngine.setMuted(muted);
+      void syncAdMobMute(muted);
       return { ...prev, muted };
     });
   }, [updateSave]);
@@ -508,27 +524,79 @@ export default function App() {
     [advanceToNextFloor]
   );
 
+  const grantReward = useCallback(
+    (kind: AdRewardKind) => {
+      soundEngine.playFloorLock();
+      if (kind === 'revive') {
+        setReviveUsed(true);
+        setHeat(35);
+        setBattery(60);
+        setFloorState((prev) => {
+          const cleaned = prev.tiles.map((t) => ({ ...t, sparkTimer: 0 }));
+          return evaluateSignalFlow({ ...prev, tiles: cleaned }).state;
+        });
+        setStormCountdown(12 + modsRef.current.stormIntervalBonus);
+        setPhase('PLAYING');
+        spawnFloat('Kule Kurtarıldı!', 50, 30, 'emerald');
+      } else if (kind === 'double_scrap') {
+        const extra = runScrapRef.current;
+        setDoubleScrapUsed(true);
+        if (extra > 0) {
+          setRunScrap((r) => r + extra);
+          bankedScrapRef.current += extra;
+          updateSave((prev) => ({
+            ...prev,
+            totalScrap: prev.totalScrap + extra,
+          }));
+        }
+        setPhase('GAME_OVER');
+        spawnFloat(`+${extra} Ekstra Hurda!`, 50, 30, 'amber');
+      } else {
+        setSupplyDropUsed(true);
+        setBattery((b) => Math.min(100, b + 40));
+        setHeat((h) => Math.max(12, h - 20));
+        setPhase('PLAYING');
+        spawnFloat('+40% Pil · -20°C', 50, 30, 'emerald');
+      }
+    },
+    [spawnFloat, updateSave]
+  );
+
   const handleCompleteAdReward = useCallback(() => {
-    soundEngine.playFloorLock();
-    if (adKind === 'revive') {
-      setReviveUsed(true);
-      setHeat(35);
-      setBattery(60);
-      setFloorState((prev) => {
-        const cleaned = prev.tiles.map((t) => ({ ...t, sparkTimer: 0 }));
-        return evaluateSignalFlow({ ...prev, tiles: cleaned }).state;
-      });
-      setStormCountdown(12 + modsRef.current.stormIntervalBonus);
-      setPhase('PLAYING');
-      spawnFloat('Kule Kurtarıldı!', 50, 30, 'emerald');
-    } else {
-      setSupplyDropUsed(true);
-      setBattery((b) => Math.min(100, b + 40));
-      setHeat((h) => Math.max(12, h - 20));
-      setPhase('PLAYING');
-      spawnFloat('+40% Pil · -20°C', 50, 30, 'emerald');
+    grantReward(adKind);
+  }, [adKind, grantReward]);
+
+  const requestRewardedAd = useCallback(
+    async (kind: AdRewardKind) => {
+      if (adBusy) return;
+      if (!isNativeAdMob()) {
+        // Web/PWA preview falls back cleanly to simulated 3-second preview
+        setAdKind(kind);
+        setPhase('AD_REWARD');
+        return;
+      }
+      setAdBusy(true);
+      setAdKind(kind);
+      try {
+        const result = await showNativeRewardedAd();
+        if (result === 'rewarded') {
+          grantReward(kind);
+        } else if (result === 'unavailable') {
+          spawnFloat('Reklam şu an yüklenemedi', 50, 26, 'amber');
+        }
+      } finally {
+        setAdBusy(false);
+      }
+    },
+    [adBusy, grantReward, spawnFloat]
+  );
+
+  const handleRestartFromGameOver = useCallback(async () => {
+    if (isNativeAdMob()) {
+      await maybeShowInterstitial(saveRef.current.totalRuns);
     }
-  }, [adKind, spawnFloat]);
+    startNewRun();
+  }, [startNewRun]);
 
   // Keyboard shortcuts for desktop comfort
   useEffect(() => {
@@ -852,14 +920,14 @@ export default function App() {
               {batLow && !supplyDropUsed && phase === 'PLAYING' && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setAdKind('battery_drop');
-                    setPhase('AD_REWARD');
-                  }}
-                  className="flex min-h-[40px] items-center gap-2 rounded-lg border border-[#34d399]/50 bg-[#102d23]/95 px-3.5 text-xs font-semibold text-[#6ee7b7] shadow-md hover:bg-[#153c2f]"
+                  disabled={adBusy}
+                  onClick={() => void requestRewardedAd('battery_drop')}
+                  className="flex min-h-[40px] items-center gap-2 rounded-lg border border-[#34d399]/50 bg-[#102d23]/95 px-3.5 text-xs font-semibold text-[#6ee7b7] shadow-md hover:bg-[#153c2f] disabled:opacity-50"
                 >
                   <BatteryCharging className="h-4 w-4" />
-                  <span>Yedek Pil Paketi Al (+%40 · Reklam)</span>
+                  <span>
+                    {adBusy ? 'Reklam Yükleniyor...' : 'Yedek Pil Paketi Al (+%40 · Reklam)'}
+                  </span>
                 </button>
               )}
             </section>
@@ -983,12 +1051,14 @@ export default function App() {
         />
       )}
 
-      {/* Rewarded Ad Simulation Modal */}
+      {/* Rewarded Ad Simulation Modal (Web Preview Fallback) */}
       {phase === 'AD_REWARD' && (
         <AdRewardModal
           kind={adKind}
           onComplete={handleCompleteAdReward}
-          onCancel={() => setPhase(adKind === 'revive' ? 'GAME_OVER' : 'PLAYING')}
+          onCancel={() =>
+            setPhase(adKind === 'battery_drop' ? 'PLAYING' : 'GAME_OVER')
+          }
         />
       )}
 
@@ -1014,11 +1084,11 @@ export default function App() {
           scrapEarned={runScrap}
           reason={failReason}
           reviveUsed={reviveUsed}
-          onRevive={() => {
-            setAdKind('revive');
-            setPhase('AD_REWARD');
-          }}
-          onRestart={startNewRun}
+          doubleScrapUsed={doubleScrapUsed}
+          adBusy={adBusy}
+          onRevive={() => void requestRewardedAd('revive')}
+          onDoubleScrap={() => void requestRewardedAd('double_scrap')}
+          onRestart={() => void handleRestartFromGameOver()}
           onHome={() => setPhase('TITLE')}
         />
       )}
