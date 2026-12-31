@@ -1,0 +1,12 @@
+{
+	"appId": "com.scrapos.sinyalkulesi",
+	"appName": "Sinyal Kulesi",
+	"webDir": "dist",
+	"server": {
+		"androidScheme": "https"
+	},
+	"android": {
+		"backgroundColor": "#12171b",
+		"allowMixedContent": false
+	}
+}

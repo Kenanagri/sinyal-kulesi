@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Sinyal Kulesi</string>
+    <string name="title_activity_main">Sinyal Kulesi</string>
+    <string name="package_name">com.scrapos.sinyalkulesi</string>
+    <string name="custom_url_scheme">com.scrapos.sinyalkulesi</string>
+</resources>
